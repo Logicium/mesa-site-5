@@ -1,5 +1,8 @@
 <script setup lang="ts">
-defineProps<{
+import { computed } from 'vue'
+import { mapEmbedSrc } from '@apotome/archetype-shared/utils/mapEmbed'
+
+const props = defineProps<{
   eyebrow?: string
   title?: string
   intro?: string
@@ -9,6 +12,8 @@ defineProps<{
   mapEmbedUrl?: string
   formAction?: string
 }>()
+
+const mapSrc = computed(() => mapEmbedSrc(props.mapEmbedUrl, props.address))
 </script>
 
 <!--
@@ -35,8 +40,8 @@ defineProps<{
           <li v-if="phone"><span>Phone</span><a :href="'tel:' + phone">{{ phone }}</a></li>
           <li v-if="email"><span>Email</span><a :href="'mailto:' + email">{{ email }}</a></li>
         </ul>
-        <div v-if="mapEmbedUrl" class="ap-contact__map">
-          <iframe :src="mapEmbedUrl" loading="lazy" referrerpolicy="no-referrer-when-downgrade" />
+        <div v-if="mapSrc" class="ap-contact__map">
+          <iframe :src="mapSrc" loading="lazy" referrerpolicy="no-referrer-when-downgrade" />
         </div>
       </div>
       <form class="ap-contact__form" :action="formAction" method="post">
@@ -55,8 +60,8 @@ defineProps<{
 
     <!-- ── Style 2 · Atlas Card · full-bleed map + floating form ── -->
     <div class="ap-contact__atlas">
-      <div v-if="mapEmbedUrl" class="ap-contact__atlas-map" aria-hidden="true">
-        <iframe :src="mapEmbedUrl" loading="lazy" referrerpolicy="no-referrer-when-downgrade" />
+      <div v-if="mapSrc" class="ap-contact__atlas-map" aria-hidden="true">
+        <iframe :src="mapSrc" loading="lazy" referrerpolicy="no-referrer-when-downgrade" />
       </div>
       <div class="ap-contact__atlas-shade" aria-hidden="true" />
       <div class="ap-container ap-contact__atlas-grid">
@@ -100,8 +105,8 @@ defineProps<{
           </div>
         </div>
         <div class="ap-contact__marquee-body">
-          <div v-if="mapEmbedUrl" class="ap-contact__marquee-map">
-            <iframe :src="mapEmbedUrl" loading="lazy" referrerpolicy="no-referrer-when-downgrade" />
+          <div v-if="mapSrc" class="ap-contact__marquee-map">
+            <iframe :src="mapSrc" loading="lazy" referrerpolicy="no-referrer-when-downgrade" />
           </div>
           <form class="ap-contact__marquee-form" :action="formAction" method="post">
             <div class="ap-field-row">
@@ -134,8 +139,8 @@ defineProps<{
         </div>
         <button type="submit" class="ap-btn">Send message</button>
       </form>
-      <div v-if="mapEmbedUrl" class="ap-contact__atlaswide-map">
-        <iframe :src="mapEmbedUrl" loading="lazy" referrerpolicy="no-referrer-when-downgrade" />
+      <div v-if="mapSrc" class="ap-contact__atlaswide-map">
+        <iframe :src="mapSrc" loading="lazy" referrerpolicy="no-referrer-when-downgrade" />
       </div>
     </div>
 
@@ -153,8 +158,8 @@ defineProps<{
             <template v-if="phone"><dt>CALL</dt><dd><a :href="'tel:' + phone">{{ phone }}</a></dd></template>
             <template v-if="email"><dt>WRITE</dt><dd><a :href="'mailto:' + email">{{ email }}</a></dd></template>
           </dl>
-          <div v-if="mapEmbedUrl" class="ap-contact__brutalist-map">
-            <iframe :src="mapEmbedUrl" loading="lazy" referrerpolicy="no-referrer-when-downgrade" />
+          <div v-if="mapSrc" class="ap-contact__brutalist-map">
+            <iframe :src="mapSrc" loading="lazy" referrerpolicy="no-referrer-when-downgrade" />
           </div>
         </aside>
         <form class="ap-contact__brutalist-form" :action="formAction" method="post">
@@ -194,10 +199,11 @@ defineProps<{
 }
 .ap-contact__details { list-style: none; padding: 0; margin: 0 0 1.5rem; display: grid; gap: 0.75rem; }
 .ap-contact__details li {
-  display: grid; grid-template-columns: 110px 1fr; gap: 1rem;
+  display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 1rem;
   padding-bottom: 0.6rem; border-bottom: 1px solid var(--ap-line);
 }
 .ap-contact__details li:last-child { border-bottom: none; }
+.ap-contact__details a, .ap-contact__details strong { overflow-wrap: anywhere; }
 .ap-contact__details span {
   font-size: 0.78rem; letter-spacing: 0.16em;
   text-transform: uppercase; color: var(--ap-ink-muted);

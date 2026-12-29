@@ -324,16 +324,20 @@ export const vLines: Directive<HTMLElement, number | undefined> = {
     el.dataset.rv = 'lines'
     if (binding.value) el.style.setProperty('--rv-delay', `${binding.value}s`)
     splitLines(el, text)
-    const state: LinesState = { text, ro: null, onFonts: null, width: el.clientWidth }
+    // a shrink-to-fit heading keeps the width of its last split, so it never grows back after a narrow moment
+    // (rotation, a resize): key re-splits on the room its parent offers, not on its own box
+    const room = () => el.parentElement?.clientWidth ?? el.clientWidth
+    const state: LinesState = { text, ro: null, onFonts: null, width: room() }
     linesRegistry.set(el, state)
 
     const resplit = () => {
-      if (el.clientWidth === state.width) return
-      state.width = el.clientWidth
+      if (room() === state.width) return
+      state.width = room()
       splitLines(el, state.text)
     }
     state.ro = new ResizeObserver(resplit)
     state.ro.observe(el)
+    if (el.parentElement) state.ro.observe(el.parentElement)
     state.onFonts = () => splitLines(el, state.text)
     document.fonts?.ready.then(state.onFonts)
 

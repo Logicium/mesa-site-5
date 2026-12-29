@@ -3,13 +3,12 @@
  * MapSearchPicker — address autocomplete + Google Maps embed preview.
  *
  * Geocoding goes through the backend (`/admin/sites/:id/geocode`) so the
- * Google API key never leaves the server. The embed iframe uses the keyless
- * `maps.google.com/?q=place_id:X&output=embed` form which works without any
- * client-side key.
+ * Google API key never leaves the server. The embed iframe is keyless (see utils/mapEmbed).
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { contentClient } from '../../platform/contentClient'
 import { useActiveSiteStore } from '../../platform/activeSiteStore'
+import { addressEmbedUrl, mapEmbedSrc } from '../../utils/mapEmbed'
 
 const props = defineProps<{
   address: string
@@ -37,15 +36,6 @@ let seq = 0
 watch(() => props.address, (v) => {
   if (v !== query.value) query.value = v
 })
-
-function buildEmbed(address: string): string {
-  // Keyless embed that geocodes AND zooms to the picked address. The old
-  // `q=place_id:X` form renders a fully zoomed-OUT world map on the keyless
-  // endpoint (it can't resolve a bare place_id without an API key) — which is
-  // exactly why the pin never landed on the business. Passing the formatted
-  // address with an explicit zoom drops the pin on the real location.
-  return `https://www.google.com/maps?q=${encodeURIComponent(address)}&z=16&output=embed`
-}
 
 async function search(q: string) {
   if (!q || q.trim().length < 3) { results.value = []; open.value = false; return }
@@ -76,7 +66,7 @@ function onInput(v: string) {
 function pick(h: GeoResult) {
   query.value = h.address
   emit('update:address', h.address)
-  emit('update:embedUrl', buildEmbed(h.address))
+  emit('update:embedUrl', addressEmbedUrl(h.address))
   open.value = false
 }
 
@@ -84,7 +74,7 @@ function onBlur() {
   setTimeout(() => { open.value = false }, 150)
 }
 
-const previewSrc = computed(() => props.embedUrl || '')
+const previewSrc = computed(() => mapEmbedSrc(props.embedUrl, props.address))
 
 onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
 </script>

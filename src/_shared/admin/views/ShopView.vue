@@ -1,11 +1,14 @@
 ﻿<script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { contentClient, type ShopConfigDTO, type ShopProductDTO, type ShopProductInput, type ShopOrderDTO } from '../../platform/contentClient'
+import FulfillmentPanel from '../components/FulfillmentPanel.vue'
+import ProductImportPanel from '../components/ProductImportPanel.vue'
 import { useActiveSiteStore } from '../../platform/activeSiteStore'
 import MoneyInput from '../components/inputs/MoneyInput.vue'
 import NumberInput from '../components/inputs/NumberInput.vue'
 import ToggleInput from '../components/inputs/ToggleInput.vue'
 import SelectInput from '../components/inputs/SelectInput.vue'
+import SegmentedInput from '../components/inputs/SegmentedInput.vue'
 import ImageInput from '../components/inputs/ImageInput.vue'
 
 const CURRENCY_OPTIONS = ['USD', 'CAD', 'EUR', 'GBP', 'MXN'].map(c => ({ value: c, label: c }))
@@ -23,8 +26,11 @@ const products = ref<ShopProductDTO[]>([])
 const orders = ref<ShopOrderDTO[]>([])
 const addOnEnabled = ref(false)
 
+/* Spreadsheet import lives in its own panel; it reloads the list when done. */
+const importOpen = ref(false)
+
 const newProduct = ref<ShopProductInput>({
-  sku: '', name: '', description: '', priceCents: 0, currency: 'USD', imageUrl: '', inventory: -1, active: true, sortOrder: 0,
+  sku: '', name: '', description: '', priceCents: 0, currency: 'USD', imageUrl: '', category: '', inventory: -1, active: true, sortOrder: 0,
 })
 
 async function load() {
@@ -112,6 +118,19 @@ async function syncFromContent() {
   }
 }
 
+/** Known "Category / Sub" values from the products already filed. */
+const categoryOptions = computed(() => {
+  const set = new Set<string>()
+  for (const p of products.value) {
+    const c = p.category?.trim()
+    if (!c) continue
+    set.add(c)
+    const top = c.split(/\s*\/\s*/)[0]
+    if (top) set.add(top)
+  }
+  return [...set].sort()
+})
+
 async function addProduct() {
   if (!siteId.value) return
   const p = newProduct.value
@@ -124,12 +143,13 @@ async function addProduct() {
       priceCents: Math.max(0, Math.round(p.priceCents)),
       currency: p.currency || resolved.value?.currency || 'USD',
       imageUrl: p.imageUrl?.trim() || undefined,
+      category: p.category?.trim() || undefined,
       inventory: p.inventory ?? -1,
       active: p.active ?? true,
       sortOrder: p.sortOrder ?? 0,
     })
     products.value.push(created)
-    newProduct.value = { sku: '', name: '', description: '', priceCents: 0, currency: resolved.value?.currency || 'USD', imageUrl: '', inventory: -1, active: true, sortOrder: 0 }
+    newProduct.value = { sku: '', name: '', description: '', priceCents: 0, currency: resolved.value?.currency || 'USD', imageUrl: '', category: '', inventory: -1, active: true, sortOrder: 0 }
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
   }
@@ -145,6 +165,7 @@ async function saveProduct(p: ShopProductDTO) {
       priceCents: Math.max(0, Math.round(p.priceCents)),
       currency: p.currency,
       imageUrl: p.imageUrl?.trim() || undefined,
+      category: p.category?.trim() || '',
       inventory: p.inventory,
       active: p.active,
       sortOrder: p.sortOrder,
@@ -199,24 +220,34 @@ async function toggleAddOn() {
   }
 }
 
-async function setOrderStatus(o: ShopOrderDTO, status: ShopOrderDTO['status']) {
-  if (!siteId.value) return
-  try {
-    const updated = await contentClient.shopUpdateOrder(siteId.value, o.id, status)
-    const i = orders.value.findIndex(x => x.id === o.id)
-    if (i >= 0) orders.value[i] = updated
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
-  }
+/** The fulfillment panel does the saving; the list just takes the fresh row. */
+function replaceOrder(updated: ShopOrderDTO) {
+  const i = orders.value.findIndex(x => x.id === updated.id)
+  if (i >= 0) orders.value[i] = updated
 }
 
-function toggleFulfillment(method: 'pickup' | 'shipping') {
-  if (!resolved.value) return
-  const list = resolved.value.fulfillment.includes(method)
-    ? resolved.value.fulfillment.filter(f => f !== method)
-    : [...resolved.value.fulfillment, method]
-  resolved.value.fulfillment = list.length ? list : ['pickup']
+function addressLines(o: ShopOrderDTO): string[] {
+  const a = o.shippingAddress
+  if (!a) return []
+  return [a.line1, a.line2, [a.city, a.region].filter(Boolean).join(', ') + ' ' + a.postalCode, a.country].filter((x): x is string => !!x && x.trim() !== '')
 }
+
+/* Pickup only, shipping only, or both: one choice instead of two toggles. */
+const FULFILLMENT_MODES = [
+  { value: 'pickup', label: 'Pickup only' },
+  { value: 'shipping', label: 'Shipping only' },
+  { value: 'both', label: 'Pickup and shipping' },
+]
+const fulfillmentMode = computed({
+  get: () => {
+    const f = resolved.value?.fulfillment ?? ['pickup']
+    return f.includes('pickup') && f.includes('shipping') ? 'both' : (f.includes('shipping') ? 'shipping' : 'pickup')
+  },
+  set: (mode: string) => {
+    if (!resolved.value) return
+    resolved.value.fulfillment = mode === 'both' ? ['pickup', 'shipping'] : (mode === 'shipping' ? ['shipping'] : ['pickup'])
+  },
+})
 
 function money(cents?: number, currency?: string) {
   if (cents == null) return ''
@@ -275,17 +306,26 @@ watch(siteId, loadAndSync)
             <h2 class="adm-h2">Products</h2>
             <p class="adm-muted">Each product appears as a card on your shop page.</p>
           </div>
-          <button type="button" class="adm-btn adm-btn--sm" :disabled="syncing" @click="syncFromContent">
-            {{ syncing ? 'Importing…' : 'Import from your Products page' }}
-          </button>
+          <div class="shop-cat-actions">
+            <button type="button" class="adm-btn adm-btn--sm" @click="importOpen = true">Import a spreadsheet</button>
+            <button type="button" class="adm-btn adm-btn--sm" :disabled="syncing" @click="syncFromContent">
+              {{ syncing ? 'Importing…' : 'Import from your Products page' }}
+            </button>
+          </div>
         </div>
+        <ProductImportPanel v-model="importOpen" :site-id="siteId" :currency="resolved?.currency || 'USD'" :products="products" @imported="load" />
         <p v-if="syncStatus" class="adm-muted adm-mb">{{ syncStatus }}</p>
 
+        <!-- Every category + subcategory already in use, so filing a product is a pick, not a retype. -->
+        <datalist id="shop-category-options">
+          <option v-for="c in categoryOptions" :key="c" :value="c" />
+        </datalist>
         <ul v-if="products.length" class="rm-list">
           <li v-for="p in products" :key="p.id" class="rm-row">
             <input class="adm-input rm-row__sku" v-model="p.sku" placeholder="SKU" />
             <input class="adm-input rm-row__name" v-model="p.name" placeholder="Name" />
             <input class="adm-input rm-row__desc" v-model="p.description" placeholder="Description" />
+            <input class="adm-input rm-row__cat" v-model="p.category" list="shop-category-options" placeholder="Category / Sub" title="Category, then an optional subcategory: Apparel / Hats" />
             <div class="rm-row__price"><MoneyInput v-model="p.priceCents" :currency="resolved?.currency || 'USD'" /></div>
             <div class="rm-row__inv"><NumberInput v-model="p.inventory" :min="-1" unit="stock" /></div>
             <div class="rm-row__img"><ImageInput :model-value="p.imageUrl ?? ''" :site-id="siteId" aspect="1 / 1" @update:model-value="(v: string) => p.imageUrl = v" /></div>
@@ -300,6 +340,7 @@ watch(siteId, loadAndSync)
           <input class="adm-input rm-row__sku" v-model="newProduct.sku" placeholder="SKU" />
           <input class="adm-input rm-row__name" v-model="newProduct.name" placeholder="Name" />
           <input class="adm-input rm-row__desc" v-model="newProduct.description" placeholder="Description" />
+          <input class="adm-input rm-row__cat" v-model="newProduct.category" list="shop-category-options" placeholder="Category / Sub" title="Category, then an optional subcategory: Apparel / Hats" />
           <div class="rm-row__price"><MoneyInput v-model="newProduct.priceCents" :currency="resolved?.currency || 'USD'" /></div>
           <div class="rm-row__inv"><NumberInput v-model="newProduct.inventory" :min="-1" unit="stock" /></div>
           <div class="rm-row__img"><ImageInput :model-value="newProduct.imageUrl ?? ''" :site-id="siteId" aspect="1 / 1" @update:model-value="(v: string) => newProduct.imageUrl = v" /></div>
@@ -318,11 +359,7 @@ watch(siteId, loadAndSync)
           <SelectInput v-model="resolved.currency" label="Currency" :options="CURRENCY_OPTIONS" />
           <MoneyInput v-model="resolved.shippingFlatCents" label="Shipping flat rate" :currency="resolved.currency || 'USD'" />
           <div class="adm-field adm-field--full">
-            <span>Fulfillment offered</span>
-            <div class="fulfill-toggles">
-              <ToggleInput :model-value="resolved.fulfillment.includes('pickup')" label="Local pickup" @update:model-value="() => toggleFulfillment('pickup')" />
-              <ToggleInput :model-value="resolved.fulfillment.includes('shipping')" label="Ship to customer" @update:model-value="() => toggleFulfillment('shipping')" />
-            </div>
+            <SegmentedInput v-model="fulfillmentMode" label="How orders are handed over" :options="FULFILLMENT_MODES" hint="Pickup orders are collected in store. Shipping orders take an address at checkout and add the flat rate above." />
           </div>
           <label class="adm-field adm-field--full">
             <span>Pickup instructions (shown after pickup orders)</span>
@@ -345,33 +382,37 @@ watch(siteId, loadAndSync)
       <section class="adm-card">
         <h2 class="adm-h2">Orders</h2>
         <p v-if="!orders.length" class="adm-muted">No orders yet.</p>
-        <table v-else class="adm-table">
-          <thead>
-            <tr><th>Placed</th><th>Customer</th><th>Items</th><th>Fulfillment</th><th>Total</th><th>Status</th><th /></tr>
-          </thead>
-          <tbody>
-            <tr v-for="o in orders" :key="o.id">
-              <td>{{ new Date(o.createdAt).toLocaleString() }}</td>
-              <td>
-                {{ o.name }}<br />
+        <div v-else class="orders">
+          <article v-for="o in orders" :key="o.id" class="order-card">
+            <header class="order-card__head">
+              <div class="order-card__who">
+                <strong>{{ o.name }}</strong>
                 <small><a :href="`mailto:${o.email}`">{{ o.email }}</a><template v-if="o.phone"> · {{ o.phone }}</template></small>
-              </td>
-              <td>
-                <div v-for="it in o.items" :key="it.productId">{{ it.name }} × {{ it.quantity }}</div>
-              </td>
-              <td>{{ o.fulfillment }}</td>
-              <td>{{ money(o.totalCents, o.currency) }}</td>
-              <td>
+              </div>
+              <div class="order-card__meta">
+                <span class="order-card__when">{{ new Date(o.createdAt).toLocaleString() }}</span>
                 <span class="adm-badge" :class="o.status === 'cancelled' ? 'adm-badge--warn' : (o.status === 'fulfilled' ? 'adm-badge--ok' : 'adm-badge--info')">{{ o.status }}</span>
-              </td>
-              <td class="order-actions">
-                <button v-if="o.status === 'pending'" type="button" class="adm-btn adm-btn--ghost adm-btn--sm" @click="setOrderStatus(o, 'paid')">Mark paid</button>
-                <button v-if="o.status === 'paid'" type="button" class="adm-btn adm-btn--ghost adm-btn--sm" @click="setOrderStatus(o, 'fulfilled')">Fulfill</button>
-                <button v-if="o.status !== 'cancelled' && o.status !== 'fulfilled'" type="button" class="adm-btn adm-btn--ghost adm-btn--sm" @click="setOrderStatus(o, 'cancelled')">Cancel</button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              </div>
+            </header>
+            <div class="order-card__body">
+              <ul class="order-card__items">
+                <li v-for="it in o.items" :key="it.productId">{{ it.name }} <span>× {{ it.quantity }}</span></li>
+              </ul>
+              <div class="order-card__ship">
+                <template v-if="o.fulfillment === 'shipping'">
+                  <span class="order-card__label">Ship to</span>
+                  <div v-for="(line, i) in addressLines(o)" :key="i">{{ line }}</div>
+                </template>
+                <template v-else>
+                  <span class="order-card__label">Local pickup</span>
+                </template>
+                <p v-if="o.notes" class="order-card__note">“{{ o.notes }}”</p>
+              </div>
+              <div class="order-card__total">{{ money(o.totalCents, o.currency) }}</div>
+            </div>
+            <FulfillmentPanel :order="o" :site-id="siteId" @updated="replaceOrder" />
+          </article>
+        </div>
       </section>
     </template>
   </section>
@@ -389,8 +430,9 @@ watch(siteId, loadAndSync)
 .shop-cat-head .adm-muted { margin: 0; }
 
 .rm-list { list-style: none; padding: 0; margin: 0 0 0.75rem; display: flex; flex-direction: column; gap: 0.35rem; }
-.rm-row { display: grid; grid-template-columns: 7rem 10rem 1fr 6rem 5rem 1.3fr 3rem auto auto; gap: 0.3rem; align-items: center; }
+.rm-row { display: grid; grid-template-columns: 7rem 10rem 1fr 9rem 6rem 5rem 1.3fr 3rem auto auto; gap: 0.3rem; align-items: center; }
 .rm-row--new { padding-top: 0.5rem; border-top: 1px dashed var(--adm-border); }
+.shop-cat-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
 .rm-row__active { display: flex; align-items: center; gap: 0.25rem; font-size: 0.78rem; color: var(--adm-text-subtle); }
 
 .meta-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
@@ -403,5 +445,20 @@ watch(siteId, loadAndSync)
 .adm-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .adm-table th, .adm-table td { text-align: left; padding: 0.55rem 0.5rem; border-bottom: 1px solid var(--adm-border); vertical-align: top; }
 .adm-table th { color: var(--adm-text-subtle); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; }
-.order-actions { display: flex; flex-direction: column; gap: 0.25rem; }
+/* Orders as cards: each one carries its own fulfillment tracker. */
+.orders { display: grid; gap: 0.9rem; }
+.order-card { padding: 0.95rem 1.1rem 1rem; border: 1px solid var(--adm-border); border-radius: var(--adm-radius); background: var(--adm-surface-2); }
+.order-card__head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: flex-start; margin-bottom: 0.7rem; }
+.order-card__who { display: grid; gap: 0.1rem; }
+.order-card__who small { color: var(--adm-text-muted); }
+.order-card__meta { display: flex; align-items: center; gap: 0.6rem; }
+.order-card__when { font-size: 0.8rem; color: var(--adm-text-muted); }
+.order-card__body { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 1rem; align-items: start; font-size: 0.88rem; padding-bottom: 0.85rem; }
+@media (max-width: 720px) { .order-card__body { grid-template-columns: 1fr; } }
+.order-card__items { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+.order-card__items span { color: var(--adm-text-muted); }
+.order-card__ship { color: var(--adm-text); line-height: 1.4; }
+.order-card__label { display: block; font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--adm-text-muted); margin-bottom: 0.2rem; }
+.order-card__note { margin: 0.5rem 0 0; color: var(--adm-text-muted); font-style: italic; }
+.order-card__total { font-weight: 700; font-size: 1rem; white-space: nowrap; }
 </style>

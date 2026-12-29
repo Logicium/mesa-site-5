@@ -116,10 +116,13 @@ defineExpose({ reload: load })
     <p v-if="error" class="adm-msg-err">{{ error }}</p>
     <p v-if="loading" class="adm-muted">Loading…</p>
 
-    <!-- Refresh token died: the owner has to authorise again. -->
+    <!-- The stored token stopped working: the owner authorises again, or the studio renews a merchant token. -->
     <div v-if="status?.needsReconnect" class="pos__warn">
       <AlertTriangle :size="14" />
-      <span>Your POS connection expired. Reconnect to keep tickets printing.</span>
+      <span v-if="status.tokenSource === 'merchant'">
+        Clover turned down the saved API token, so tickets are not printing. Contact Apotome Labs to renew it.
+      </span>
+      <span v-else>Your POS connection expired. Reconnect to keep tickets printing.</span>
     </div>
 
     <!-- Connected state -->

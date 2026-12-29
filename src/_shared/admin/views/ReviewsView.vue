@@ -5,6 +5,7 @@ import { contentClient, type GooglePlacePreview } from '../../platform/contentCl
 import { useActiveSiteStore } from '../../platform/activeSiteStore'
 import TextAreaField from '../../components/forms/TextAreaField.vue'
 import { useToast } from '../composables/useToast'
+import { addressEmbedUrl } from '../../utils/mapEmbed'
 
 const activeSites = useActiveSiteStore()
 const siteId = computed(() => activeSites.activeId)
@@ -200,7 +201,7 @@ const mapEmbedUrl = computed(() => {
   if (!c) return null
   const place = [c.preview?.name, c.preview?.address].filter(Boolean).join(', ')
   if (!place) return null
-  return `https://www.google.com/maps?q=${encodeURIComponent(place)}&z=16&output=embed`
+  return addressEmbedUrl(place)
 })
 
 function stars(rating: number) {

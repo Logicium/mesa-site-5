@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, defineAsyncComponent } from 'vue'
+import { computed, ref, defineAsyncComponent, onMounted, onBeforeUnmount } from 'vue'
 import OptimizedImage from '../OptimizedImage.vue'
 import { useSiteContentStore } from '../../platform/siteContentStore'
 import { useHorizontal } from '../../motion/useHorizontal'
@@ -8,7 +8,14 @@ import { useSiteTheme } from '../../composables/useSiteTheme'
 // Studio hangs the signature gallery on a CSS3D drift wall (lazy chunk).
 const GalleryDrift = defineAsyncComponent(() => import('../../fx/GalleryDrift.vue'))
 const { themeName, galleryStyle } = useSiteTheme()
-const driftActive = computed(() => themeName.value === 'studio' && galleryStyle.value === '1')
+// the drift wall hangs desktop-sized plates in a deep stage; a phone sees one plate in an empty box, so
+// narrow screens get the plain grid instead
+const wideQuery = typeof window === 'undefined' ? null : window.matchMedia('(min-width: 761px)')
+const wide = ref(wideQuery?.matches ?? true)
+const onWide = () => { wide.value = !!wideQuery?.matches }
+onMounted(() => wideQuery?.addEventListener('change', onWide))
+onBeforeUnmount(() => wideQuery?.removeEventListener('change', onWide))
+const driftActive = computed(() => wide.value && themeName.value === 'studio' && galleryStyle.value === '1')
 
 interface Photo { src: string; alt?: string; caption?: string }
 
@@ -460,8 +467,11 @@ function shapeFor(i: number): 'tall' | 'wide' | 'square' {
 
 /* ── Responsive ─────────────────────────────────────── */
 @media (max-width: 760px) {
-  .is-masonry .ap-gallery__item { grid-column: span 12 !important; }
-  .is-masonry .ap-gallery__item img { aspect-ratio: 4 / 3 !important; }
+  /* two up, wide shots across both: one photo per row made the gallery a 4,000px scroll */
+  .is-masonry .ap-gallery__item { grid-column: span 6 !important; }
+  .is-masonry .ap-gallery__item img { aspect-ratio: 1 / 1 !important; }
+  .is-masonry .ap-gallery__item:where([data-shape='wide']) { grid-column: span 12 !important; }
+  .is-masonry .ap-gallery__item:where([data-shape='wide']) img { aspect-ratio: 16 / 9 !important; }
   .ap-gallery__mosaic {
     grid-template-columns: repeat(2, 1fr);
     grid-auto-rows: 1fr;

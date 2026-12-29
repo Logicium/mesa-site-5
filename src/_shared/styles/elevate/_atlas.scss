@@ -334,7 +334,10 @@
     .ap-hero .ap-hero__title { grid-row: auto; order: 2; @include display(2.6rem, 12vw, 4.5rem, 0.92); }
     .ap-hero .ap-hero__media { grid-column: 1; grid-row: auto; order: 3; margin-top: 1.25rem; }
     .ap-hero .ap-hero__strip { display: none; }
-    .ap-hero .ap-hero__caption { font-size: 0.56rem; max-width: 80%; }
+    .ap-hero .ap-hero__caption { font-size: 0.56rem; max-width: calc(100% - 12px); white-space: normal; }
+    /* once the ledger wraps, a divider would open the second line: rows read cleaner without them */
+    .ap-hero .ap-hero__ledger-item + .ap-hero__ledger-item::before,
+    .ap-hero .ap-hero__ledger-idx + .ap-hero__ledger-item::before { content: none; }
     .ap-hero .ap-hero__subtitle { grid-row: auto; order: 4; margin-top: 1.25rem; }
     .ap-hero .ap-hero__ctas { grid-row: auto; order: 5; }
     .ap-fx.ap-fx--hero { height: 28%; width: 60%; }
@@ -459,9 +462,9 @@
 
   /* ── ABOUT · Signature: specimen annotation ────────────────────────── */
   .ap-about .ap-about__grid {
-    grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
     align-items: start;
     gap: clamp(2rem, 6vw, 6rem);
+    @include above(md) { grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr); }
   }
   .ap-about .ap-about__media {
     position: relative;

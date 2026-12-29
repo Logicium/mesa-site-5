@@ -29,6 +29,8 @@
 
 html, body, #app { margin: 0; padding: 0; }
 body { overflow-x: clip; }   /* contain accidental horizontal bleed (e.g. full-bleed marquees) */
+/* the browser's 40px side margins on these squeeze every quote and card into the middle of a phone */
+figure, blockquote { margin: 0; }
 
 /* ── In-situ content editor (theme picker "Edit content" mode) ──
    When editing is on, every content-bound text element is made editable and

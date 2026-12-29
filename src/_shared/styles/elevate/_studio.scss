@@ -178,6 +178,7 @@
     color: var(--ap-ink-muted);
     white-space: normal;
   }
+  .ap-hero .ap-hero__caption-fig { flex-shrink: 0; white-space: nowrap; }
   /* left column: a thin numeral and the vertical index */
   .ap-hero .ap-hero__inner::before {
     content: '01';
@@ -267,7 +268,8 @@
   .ap-subhero .ap-subhero__compact .ap-subhero__ctas { grid-area: ctas; }
 
   /* ── ABOUT · the one emphatic line in Instrument Serif ──────────────── */
-  .ap-about .ap-about__grid { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: clamp(2rem, 6vw, 6rem); align-items: start; }
+  .ap-about .ap-about__grid { gap: clamp(2rem, 6vw, 6rem); align-items: start; }
+  @include above(md) { .ap-about .ap-about__grid { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); } }
   .ap-about .ap-about__media img { aspect-ratio: 4 / 5; border-radius: 2px; }
   .ap-about .ap-about__fig { display: block; margin-top: 0.7rem; @include mono-label(0.58rem, 0.16em); color: var(--ap-ink-muted); }
   .ap-about .ap-about__body > p:first-of-type {

@@ -263,7 +263,8 @@
   .ap-subhero .ap-subhero__compact .ap-subhero__ctas { grid-area: ctas; }
 
   /* ── ABOUT · the editorial journal: drop cap, two columns, margin notes ── */
-  .ap-about .ap-about__grid { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: clamp(2rem, 6vw, 6rem); align-items: start; }
+  .ap-about .ap-about__grid { gap: clamp(2rem, 6vw, 6rem); align-items: start; }
+  @include above(md) { .ap-about .ap-about__grid { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); } }
   .ap-about .ap-about__media {
     position: relative;
     &::before { content: ''; position: absolute; inset: 0; transform: translate(0.9rem, 0.9rem); background: color-mix(in srgb, var(--ap-accent) 26%, var(--ap-surface)); z-index: 0; }
